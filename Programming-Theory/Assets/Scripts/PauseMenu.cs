@@ -1,8 +1,4 @@
-using System.Collections;
-using System.Collections.Generic;
-using System.Linq;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 public class PauseMenu : MonoBehaviour {
 	[SerializeField] private GameObject pauseMenuButtons;
@@ -26,7 +22,14 @@ public class PauseMenu : MonoBehaviour {
 		else
 			Time.timeScale = 1f;
 
+		// Pauses engine/skid sounds too (UI clicks ignore this, see AudioManager).
+		AudioListener.pause = isGamePaused;
+
 		UIManager.SetCursorVisibility(shouldShowCursor);
+	}
+
+	public void RestartRace() { // ABSTRACTION
+		GameManager.Instance.RestartRace();
 	}
 
 	public void ResumeGame() { // ABSTRACTION
@@ -55,7 +58,7 @@ public class PauseMenu : MonoBehaviour {
 	}
 
 	public void BackToMenu() { // ABSTRACTION
-		ResolvePauseMenu(true);
-		SceneManager.LoadScene(0);
+		UIManager.SetCursorVisibility(true);
+		GameManager.Instance.LoadMenu();
 	}
 }

@@ -92,6 +92,6 @@ public class MenuController : MonoBehaviour {
 		fadeOutAnimator.SetTrigger("Fade");
 
 		yield return new WaitForSeconds(.75f);
-		SceneManager.LoadScene(1);
+		SceneManager.LoadScene(GameManager.GameScene);
 	}
 }

@@ -1,5 +1,3 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class LapRing : MonoBehaviour {
@@ -11,7 +9,9 @@ public class LapRing : MonoBehaviour {
 	}
 
 	private void OnTriggerExit(Collider other) { // ABSTRACTION
-		if (lapsManager != null)
+		// BUG FIX: only the player's car may pass a checkpoint
+		// (before, any collider, e.g. a pushed traffic cone, could trigger it).
+		if (lapsManager != null && Utils.IsPlayer(other))
 			lapsManager.RemoveLastCheckpoint(gameObject);
 	}
 }

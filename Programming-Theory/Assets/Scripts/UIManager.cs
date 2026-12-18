@@ -7,6 +7,7 @@ public class UIManager : MonoBehaviour {
 	public float timer = 3f;
 
 	private bool _canCount = false;
+	private int _lastBeepNumber = -1;
 	private TMP_Text _startCounter;
 	private GameObject _controls;
 
@@ -17,6 +18,13 @@ public class UIManager : MonoBehaviour {
 			Cursor.lockState = CursorLockMode.Locked;
 
 		Cursor.visible = visibility;
+	}
+
+	// Awake runs before every Start in the scene, so the cars always see a fresh race state,
+	// however the Game Scene was loaded.
+	private void Awake() {
+		GameManager.IsGameOver = false;
+		GameManager.IsGameStarted = false;
 	}
 
 	private void Start() {
@@ -52,14 +60,30 @@ public class UIManager : MonoBehaviour {
 			if (timer >= 0f)
 				timer -= Time.smoothDeltaTime;
 
-			_startCounter.text = Mathf.RoundToInt(timer % 60).ToString();
-			if (timer <= .5f) {
+			int secondsLeft = Mathf.RoundToInt(timer % 60);
+			if (timer > .5f) {
+				_startCounter.text = secondsLeft.ToString();
+
+				// Beep once each time the number changes (3, 2, 1).
+				if (secondsLeft != _lastBeepNumber) {
+					_lastBeepNumber = secondsLeft;
+					PlaySound(AudioManager.Sound.CountdownBeep);
+				}
+			} else if (!GameManager.IsGameStarted) {
+				// BUG FIX: this block used to run every frame after "GO!", starting a new
+				// HideTimer coroutine each frame. Now it runs exactly once.
 				GameManager.IsGameStarted = true;
 				_startCounter.text = "GO!";
+				PlaySound(AudioManager.Sound.Go);
 
 				StartCoroutine(HideTimer());
 			}
 		}
+	}
+
+	private static void PlaySound(AudioManager.Sound sound) { // ABSTRACTION
+		if (AudioManager.Instance != null)
+			AudioManager.Instance.Play(sound);
 	}
 
 	private IEnumerator HideTimer() { // ABSTRACTION
