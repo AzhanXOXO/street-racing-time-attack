@@ -11,8 +11,10 @@ public class ConvertibleController : CarController { // INHERITANCE
 	}
 
 	private void Update() {
-		if (GameManager.Instance.IsSelectedVehicle(carType) && !GameManager.IsGameOver)
+		if (GameManager.Instance.IsSelectedVehicle(carType) && !GameManager.IsGameOver) {
 			ShowSpeed();
+			UpdateEngineAudio();
+		}
 	}
 
 	private void FixedUpdate() {

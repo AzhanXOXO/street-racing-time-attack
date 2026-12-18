@@ -45,6 +45,23 @@ public abstract class CarController : MonoBehaviour {
 	[SerializeField] private SpeedUnit _speedUnit;
 	[SerializeField] private float _topSpeed = 140;
 
+	[Header("Boost (Boost Pads)")]
+	[SerializeField] private float _boostTopSpeedMultiplier = 1.35f;
+	private float _boostEndTime;
+
+	[Header("Audio")]
+	[SerializeField] private float _minEnginePitch = 0.7f;
+	[SerializeField] private float _maxEnginePitch = 2.2f;
+	[SerializeField] private float _crashMinImpactSpeed = 4f;
+	private AudioSource _engineSource;
+	private AudioSource _skidSource;
+	private int _skiddingWheels;
+	private float _lastCrashSoundTime;
+
+	public bool IsBoosting => Time.time < _boostEndTime; // ENCAPSULATION
+
+	private float TopSpeed => IsBoosting ? _topSpeed * _boostTopSpeedMultiplier : _topSpeed; // ENCAPSULATION
+
 	protected float CurrentSpeed { // ENCAPSULATION
 		get {
 			float speed = _rigidbody.velocity.magnitude;
@@ -80,6 +97,66 @@ public abstract class CarController : MonoBehaviour {
 		transform.position = startPos;
 
 		GameManager.Instance.player = vehicle.gameObject;
+
+		SetupAudio();
+	}
+
+	// ---------- Audio ----------
+
+	// Creates looping engine and tyre-skid sounds on the player's car.
+	private void SetupAudio() { // ABSTRACTION
+		if (AudioManager.Instance == null) return;
+
+		_engineSource = CreateLoopSource(AudioManager.Instance.engineLoop, 0.35f);
+		_skidSource = CreateLoopSource(AudioManager.Instance.skidLoop, 0f);
+	}
+
+	private AudioSource CreateLoopSource(AudioClip clip, float volume) { // ABSTRACTION
+		if (clip == null) return null;
+
+		AudioSource source = gameObject.AddComponent<AudioSource>();
+		source.clip = clip;
+		source.loop = true;
+		source.volume = volume;
+		source.playOnAwake = false;
+		source.Play();
+		return source;
+	}
+
+	// Engine pitch follows the car's speed; skid volume follows how many wheels are sliding.
+	protected void UpdateEngineAudio() { // ABSTRACTION
+		if (_engineSource != null) {
+			float speedPercent = Mathf.Clamp01(CurrentSpeed / _topSpeed);
+			float throttle = Mathf.Abs(MotorTorqueDirection);
+			_engineSource.pitch = Mathf.Lerp(_minEnginePitch, _maxEnginePitch, speedPercent) + throttle * 0.1f;
+			_engineSource.volume = GameManager.IsGameOver ? 0f : 0.25f + throttle * 0.15f;
+		}
+
+		if (_skidSource != null) {
+			bool isSkidding = _skiddingWheels > 0 && CurrentSpeed > 10f && !GameManager.IsGameOver;
+			float targetVolume = isSkidding ? Mathf.Clamp01(_skiddingWheels / 4f) * 0.6f : 0f;
+			_skidSource.volume = Mathf.MoveTowards(_skidSource.volume, targetVolume, Time.deltaTime * 3f);
+		}
+	}
+
+	// Crash sound, louder for harder hits. A short cooldown stops it repeating every frame.
+	private void OnCollisionEnter(Collision collision) {
+		if (GameManager.Instance == null || !GameManager.Instance.IsSelectedVehicle(carType)) return;
+		if (AudioManager.Instance == null || Time.time - _lastCrashSoundTime < 0.3f) return;
+
+		float impactSpeed = collision.relativeVelocity.magnitude;
+		if (impactSpeed < _crashMinImpactSpeed) return;
+
+		_lastCrashSoundTime = Time.time;
+		AudioManager.Instance.Play(AudioManager.Sound.Crash, Mathf.Clamp01(impactSpeed / 25f));
+	}
+
+	// ---------- Boost ----------
+
+	// Called by a BoostPad: pushes the car forward and lets it go faster than its top speed for a while.
+	public void ApplyBoost(float extraSpeed, float duration) { // ABSTRACTION
+		_boostEndTime = Time.time + duration;
+		_rigidbody.AddForce(transform.forward * extraSpeed, ForceMode.VelocityChange);
 	}
 
 	protected void ShowSpeed() { // ABSTRACTION
@@ -131,6 +208,7 @@ public abstract class CarController : MonoBehaviour {
 
 	private bool AreAnyWheelsOnGround() { // ABSTRACTION
 		int onAirCount = 0;
+		_skiddingWheels = 0;
 
 		for (int i = 0; i < _wheels.Length; ++i) {
 			if (_wheels[i].mesh == null || _wheels[i].collider == null)
@@ -145,7 +223,11 @@ public abstract class CarController : MonoBehaviour {
 
 	private void HandleWheelOnGround(Wheel wheel, ref int wheelsOnAirCounter) { // ABSTRACTION
 		if (wheel.collider.GetGroundHit(out WheelHit hit)) {
-			Material groundMaterial = hit.collider.GetComponent<Renderer>().material;
+			// BUG FIX: the old code used GetComponent<Renderer>().material, which crashed when the
+			// ground had no Renderer and created a new copy of the material every physics frame.
+			// sharedMaterial reads the material without copying it.
+			Renderer groundRenderer = hit.collider.GetComponent<Renderer>();
+			Material groundMaterial = groundRenderer != null ? groundRenderer.sharedMaterial : null;
 			if (groundMaterial != null) {
 				wheel.collider.forwardFriction = HandleFriction(groundMaterial.name,
 					wheel.collider.forwardFriction,
@@ -162,6 +244,7 @@ public abstract class CarController : MonoBehaviour {
 
 			if (IsHandBraking || hit.sidewaysSlip > .4f) {
 				wheel.skidmark.emitting = true;
+				_skiddingWheels++;
 				if (_tireSmoke.isStopped || CurrentSpeed > 0) _tireSmoke.Play();
 			} else {
 				wheel.skidmark.emitting = false;
@@ -238,16 +321,13 @@ public abstract class CarController : MonoBehaviour {
 		);
 	}
 
+	// Limits the car to its top speed (higher while boosting).
+	// BUG FIX: in Imperial mode the old code compared metres/second with a top speed in MPH.
 	private void HandleSpeed() { // ABSTRACTION
-		float speed = _rigidbody.velocity.magnitude;
-		if (_speedUnit == SpeedUnit.Imperial) {
-			if (speed > _topSpeed)
-				_rigidbody.velocity = (_topSpeed / 2.23693629f) * _rigidbody.velocity.normalized;
-		} else {
-			speed *= 3.6f;
-			if (speed > _topSpeed)
-				_rigidbody.velocity = (_topSpeed / 3.6f) * _rigidbody.velocity.normalized;
-		}
+		if (CurrentSpeed <= TopSpeed) return;
+
+		float unitsPerMeterPerSecond = _speedUnit == SpeedUnit.Imperial ? 2.23693629f : 3.6f;
+		_rigidbody.velocity = (TopSpeed / unitsPerMeterPerSecond) * _rigidbody.velocity.normalized;
 	}
 
 	private void Awake() {

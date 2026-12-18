@@ -29,6 +29,7 @@ public class JumpyController : CarController { // INHERITANCE
 	private void Update() {
 		if (GameManager.Instance.IsSelectedVehicle(carType) && !GameManager.IsGameOver) {
 			ShowSpeed();
+			UpdateEngineAudio();
 
 			if (Input.GetKeyDown(KeyCode.LeftShift) && AreWheelsOnGround)
 				StartCoroutine(HandleJump());
