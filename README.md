@@ -113,7 +113,7 @@ Run them with **Window → General → Test Runner → PlayMode → Run All**. A
 
 ## Credits
 
-- **Original game:** [Street Racing](https://github.com/lcscout/street-racing-unity) by [Lucas Coutinho](https://lucascoutinho.dev/gh), MIT license (see [LICENSE](LICENSE)).
+ MIT license (see [LICENSE](LICENSE)).
 - **Car models:** [Cartoon Car - Vehicle Pack](https://assetstore.unity.com/packages/3d/vehicles/cartoon-car-vehicle-pack-180962) (Unity Asset Store).
 - **Roads:** [Low Poly Road Pack](https://assetstore.unity.com/packages/3d/environments/roadways/low-poly-road-pack-67288) by BrokenVector (Unity Asset Store).
 - **Prototype objects and particles:** the Course Library from Unity Learn's [Junior Programmer](https://learn.unity.com/pathway/junior-programmer) pathway (included in the original project).
